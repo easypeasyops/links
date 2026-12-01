@@ -178,3 +178,12 @@ def test_fault_injection_fails_only_its_share(clock: FakeClock) -> None:
         follow_redirects=False,
     )
     assert [c.get("/abc1234").status_code for _ in range(4)] == [500, 404, 500, 404]
+
+
+def test_root_serves_the_web_ui(client: TestClient) -> None:
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/html")
+    assert "frame-ancestors 'none'" in resp.headers["content-security-policy"]
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert 'fetch("/links"' in resp.text  # the form posts to the real API

@@ -246,6 +246,7 @@ The HTTP layer only parses input, calls the service and maps outcomes to status 
 | --- | --- | --- | --- |
 | `POST /links` | 201 `{code, short_url, target, expires_at}` | 422 invalid URL or TTL; **429 + `Retry-After`** over the per-client limit; 503 code space exhausted | Body `{"url": "https://…", "ttl_seconds": 1..31536000}` (TTL optional) |
 | `GET /{code}` | 307, `Location: <target>` | 404 unknown; 410 expired; 503 + `Retry-After: 1` when the DB pool is exhausted | Sync endpoint: blocking DB calls run in the threadpool |
+| `GET /` | 200, HTML | — | A one-page web UI: a form that calls `POST /links` from the same origin and shows the short link. Static (`src/shortly/ui.html`, read once at startup), `async`, never touches the DB. Sent with a strict `Content-Security-Policy` (own origin only, no framing) |
 | `GET /healthz` | 200 | — | Liveness: process is responsive. Never touches the DB. `async`: answered on the event loop, never behind request work |
 | `GET /readyz` | 200 | 503 when the DB ping fails | Readiness: can this pod take traffic. The ping runs on its own one-thread limiter, not the request threadpool |
 | `GET /metrics` (port 9100) | 200, Prometheus text | — | On its own port (`SHORTLY_METRICS_PORT`), served from its own thread, so a scrape never waits behind requests. Only Prometheus may reach it (NetworkPolicy). The app port answers 404 |
@@ -1030,6 +1031,7 @@ The controls concentrate on the supply chain and the runtime blast radius; abuse
 | Open redirect / phishing via shortly | **Partly mitigated**: a per-client rate limit on creates slows bulk abuse; there is no URL reputation check (see Known limitations) |
 | Spoofed client address to dodge the rate limit | `X-Forwarded-For` believed only from `FORWARDED_ALLOW_IPS` (localhost by default; the ingress in a real cluster) |
 | Log injection / log flooding via headers | `x-request-id` accepted only if `[A-Za-z0-9._-]{1,64}`; JSON encoding escapes everything else |
+| Script injection or clickjacking via the web UI | The page renders API responses with `textContent` only; its CSP allows inline code but no other origin, and `frame-ancestors 'none'` forbids framing |
 | Host-header spoofing in generated links | `short_url` built from configured `base_url` only |
 | Compromised dependency or base image | Lockfile with hashes, digest-pinned bases, Trivy gate on every PR and before publish, weekly Dependabot |
 | Tampered or substituted image | Deploy by digest; `deploy.sh` refuses any digest whose signed SLSA provenance isn't from this repo's `release.yml` at a release tag; the Kyverno admission policy refuses the same at the API server, so hand-run `helm` or `kubectl` can't bypass it |
