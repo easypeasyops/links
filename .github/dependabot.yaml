@@ -13,7 +13,10 @@ updates:
   - package-ecosystem: github-actions # bumps the pinned SHAs (and their # vX comments)
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly # low risk (pinned SHAs); weekly per-action PRs were most of the noise
+    groups:
+      actions: # one PR per month instead of one per action
+        patterns: ["*"]
     ignore:
       # The platform's reusable workflows move with platform.lock, in a PR whose kind e2e
       # proves the new platform (DESIGN, "Platform changes arrive in waves"), never alone.
@@ -24,4 +27,4 @@ updates:
   - package-ecosystem: docker # bumps the base image digest in the Dockerfile
     directory: /apps/shortly
     schedule:
-      interval: weekly
+      interval: weekly # base digests carry the Debian fixes the Trivy gate checks for
