@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shortly</title>
+<style>
+  :root { color-scheme: light dark; --accent: #2563eb; --muted: #6b7280; --err: #dc2626; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 4rem auto; padding: 0 1rem; }
+  h1 { margin: 0 0 .25rem; }
+  p.lead { margin: 0 0 1.5rem; color: var(--muted); }
+  form { display: grid; gap: .75rem; }
+  label { display: grid; gap: .25rem; font-weight: 600; }
+  input, select, button { font: inherit; padding: .5rem .75rem; border-radius: .375rem;
+    border: 1px solid #9ca3af; }
+  button { background: var(--accent); color: white; border-color: var(--accent); cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #result { margin-top: 1.5rem; padding: 1rem; border-radius: .5rem; border: 1px solid #9ca3af; }
+  #result[hidden] { display: none; }
+  #result.error { border-color: var(--err); color: var(--err); }
+  .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .row a { font-weight: 600; word-break: break-all; }
+  small { color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>shortly</h1>
+<p class="lead">Paste a long link, get a short one.</p>
+<form id="form">
+  <label>Link
+    <input id="url" type="url" required placeholder="https://example.com/a/long/path">
+  </label>
+  <label>Expires
+    <select id="ttl">
+      <option value="">Never</option>
+      <option value="3600">In 1 hour</option>
+      <option value="86400">In 1 day</option>
+      <option value="604800">In 7 days</option>
+      <option value="2592000">In 30 days</option>
+    </select>
+  </label>
+  <button id="submit" type="submit">Shorten</button>
+</form>
+<div id="result" hidden aria-live="polite"></div>
+<script>
+  const form = document.getElementById("form");
+  const button = document.getElementById("submit");
+  const result = document.getElementById("result");
+
+  function show(nodes, isError) {
+    result.replaceChildren(...nodes);
+    result.className = isError ? "error" : "";
+    result.hidden = false;
+  }
+
+  function errorText(resp, body) {
+    if (resp.status === 422) return "That doesn't look like an http(s) link.";
+    if (resp.status === 429) {
+      return `Too many links created. Try again in ${resp.headers.get("Retry-After") || "a few"} seconds.`;
+    }
+    if (resp.status === 503) return "The service is busy. Try again in a moment.";
+    return (body && typeof body.detail === "string" && body.detail) || `Error ${resp.status}`;
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const payload = { url: document.getElementById("url").value.trim() };
+    const ttl = document.getElementById("ttl").value;
+    if (ttl) payload.ttl_seconds = Number(ttl);
+    button.disabled = true;
+    try {
+      const resp = await fetch("/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await resp.json().catch(() => null);
+      if (!resp.ok) return show([document.createTextNode(errorText(resp, body))], true);
+
+      const link = document.createElement("a");
+      link.href = link.textContent = body.short_url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.textContent = "Copy";
+      copy.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(body.short_url);
+        copy.textContent = "Copied";
+      });
+      const row = document.createElement("div");
+      row.className = "row";
+      row.append(link, copy);
+      const note = document.createElement("small");
+      note.textContent = body.expires_at
+        ? `Expires ${new Date(body.expires_at).toLocaleString()}`
+        : "Never expires";
+      show([row, note], false);
+    } catch {
+      show([document.createTextNode("Couldn't reach the service. Check your connection.")], true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

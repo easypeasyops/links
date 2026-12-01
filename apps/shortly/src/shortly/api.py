@@ -8,11 +8,12 @@ import random
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from importlib.resources import files
 from typing import Annotated
 
 import anyio
 from fastapi import FastAPI, HTTPException, Request, status
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from opentelemetry.sdk.trace import TracerProvider
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest, start_http_server
 from pydantic import AwareDatetime, BaseModel, Field, HttpUrl
@@ -29,6 +30,16 @@ from shortly.service import (
 from shortly.store import StoreBusyError
 
 MAX_TTL_SECONDS = 365 * 24 * 3600
+UI_HTML = files("shortly").joinpath("ui.html").read_text(encoding="utf-8")
+# The page builds every dynamic node with textContent, so inline script and style are the
+# only things it needs; it may talk to its own origin only, and may not be framed.
+UI_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+}
 log = logging.getLogger("shortly.ratelimit")
 
 
@@ -134,6 +145,11 @@ def create_app(
             # On the event loop for the same reason as the probes: a scrape that queues
             # behind overloaded requests times out, leaving a gap exactly when needed.
             return Response(generate_latest(metrics.registry), media_type=CONTENT_TYPE_LATEST)
+
+    @app.get("/", include_in_schema=False)
+    async def ui() -> HTMLResponse:
+        # A static page: async, so it never queues behind request work in the threadpool.
+        return HTMLResponse(UI_HTML, headers=UI_HEADERS)
 
     @app.post(
         "/links",
