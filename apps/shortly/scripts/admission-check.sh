@@ -68,23 +68,24 @@ $out"
   pass "admitted: $1 $2 ($3)"
 }
 
-# refused <pod|deployment> <image> <why> [what the refusal must say: default, the provenance policy]
+# refused <pod|deployment> <image> <why> [what the refusal must say, an ERE: default, the provenance policy]
 refused() {
   local out by="${4:-require-release-provenance}"
   if out=$(try "$1" "$2"); then fail "$1 with $2 was ADMITTED, expected refused ($3)"; fi
   # Refused by Kyverno, not by something else (Pod Security, a typo in the manifest).
-  grep -qF "$by" <<<"$out" || fail "$1 with $2 was refused, but not with \"$by\":
+  grep -qE "$by" <<<"$out" || fail "$1 with $2 was refused, but not with \"$by\":
 $out"
   pass "refused:  $1 $2 ($3)"
 }
 
 kubectl get imagevalidatingpolicy require-release-provenance >/dev/null 2>&1 \
   || fail "provenance policy not installed (POLICIES=0? see the platform's scripts/cluster.sh)"
-# The allowlist's mode (see below): under Deny it refuses a tag before the provenance policy does.
+# The allowlist's mode (see below): under Deny both it and the provenance policy refuse a tag,
+# and the API server reports whichever webhook answers first, so either message will do.
 actions=$(kubectl get validatingpolicy app-allowed-images -o jsonpath='{.spec.validationActions}' 2>/dev/null) \
   || fail "allowlist policy app-allowed-images not installed (POLICIES=0? see the platform's scripts/cluster.sh)"
 case "$actions" in
-  *Deny*) tag_refused_by="image not allowed in the namespaces of app" ;;
+  *Deny*) tag_refused_by="image not allowed in the namespaces of app|require-release-provenance" ;;
   *) tag_refused_by="require-release-provenance" ;;
 esac
 
