@@ -690,7 +690,7 @@ gh attestation verify oci://ghcr.io/easypeasyops/links/shortly@<digest> --owner 
 | GitHub Actions | Commit SHA (not floating tag) | A compromised or retagged action cannot silently change CI |
 | Workflow tokens | Least-privilege `permissions`; `persist-credentials: false` | Stolen job tokens should not push code or packages they do not need |
 
-**Keeping pins fresh without silent drift.** Dependabot opens weekly PRs for uv deps (grouped), action SHAs, and base-image digests; CI decides whether each bump is safe. `tests/test_toolchain.py` fails if the Dockerfile's Python differs from `.python-version`, so an interpreter bump is always a deliberate paired change.
+**Keeping pins fresh without silent drift.** Dependabot opens weekly PRs for uv deps (grouped) and base-image digests, and a monthly grouped PR for action SHAs; CI decides whether each bump is safe. `tests/test_toolchain.py` fails if the Dockerfile's Python differs from `.python-version`, so an interpreter bump is always a deliberate paired change.
 
 ### Two gates for provenance (deploy script + admission)
 
@@ -1031,7 +1031,7 @@ The controls concentrate on the supply chain and the runtime blast radius; abuse
 | Spoofed client address to dodge the rate limit | `X-Forwarded-For` believed only from `FORWARDED_ALLOW_IPS` (localhost by default; the ingress in a real cluster) |
 | Log injection / log flooding via headers | `x-request-id` accepted only if `[A-Za-z0-9._-]{1,64}`; JSON encoding escapes everything else |
 | Host-header spoofing in generated links | `short_url` built from configured `base_url` only |
-| Compromised dependency or base image | Lockfile with hashes, digest-pinned bases, Trivy gate on every PR and before publish, weekly Dependabot |
+| Compromised dependency or base image | Lockfile with hashes, digest-pinned bases, Trivy gate on every PR and before publish, weekly Dependabot (deps and base image) |
 | Tampered or substituted image | Deploy by digest; `deploy.sh` refuses any digest whose signed SLSA provenance isn't from this repo's `release.yml` at a release tag; the Kyverno admission policy refuses the same at the API server, so hand-run `helm` or `kubectl` can't bypass it |
 | Arbitrary image in the app namespaces | Kyverno image allowlist: Deny (from platform PT-111), with a named exception for the local build in kind |
 | Tampered controller plugin | The Gateway API plugin for Argo Rollouts is pinned by version and SHA-256, and refused on mismatch. The checksums were computed at pin time (none published upstream) |
