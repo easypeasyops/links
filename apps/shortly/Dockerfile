@@ -35,10 +35,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:3.15-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 AS runtime
 
 # Debian's security fixes the base image doesn't carry yet (2026-11: zlib1g and apt, HIGH,
-# fixed in Debian but not in the newest python image, so the Trivy gate failed every PR).
+# fixed in Debian but not in the newest python image, so the Trivy gate failed every PR;
+# 2026-12: libzstd1, CVE-2026-124851, HIGH, the same way).
 # The layer is cached: when the scan names a Debian package again, move the date to run it
 # again (RUNBOOK: CI failures).
-ARG APT_UPGRADED=2026-11-13
+ARG APT_UPGRADED=2026-12-01
 RUN : "upgraded $APT_UPGRADED" \
  && apt-get update \
  && apt-get upgrade --yes \
