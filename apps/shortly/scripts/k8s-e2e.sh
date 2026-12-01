@@ -640,6 +640,15 @@ if suite platform && [[ -n "${GITOPS_REVISION:-}" ]] && kubectl get crd applicat
     { kubectl -n argocd get application shortly-prod -o jsonpath='{range .status.resources[?(@.status!="Synced")]}{.kind}/{.name}: {.status}{"\n"}{end}{.status.operationState.message}{"\n"}{range .status.conditions[*]}{.type}: {.message}{"\n"}{end}' || true; } >&2
     fail "GitOps: $2: application shortly-prod is $(app '{.status.sync.status}/{.status.health.status}')"
   }
+  # Argo CD's list of the cluster's APIs (Helm's .Capabilities.APIVersions when it renders)
+  # gains a CRD only from a watch's Added event: one created while that watch re-lists is
+  # cached but never listed, until the next full resync, hours later (gitops-engine,
+  # v3.5.6). The chart renders analysis only where ServiceMonitor is listed, so after the
+  # platform's CRD churn prod sometimes got plain pauses (links run 45891449949). A restart
+  # rebuilds the list from discovery, now that every CRD is established.
+  kubectl -n argocd rollout restart statefulset argocd-application-controller >/dev/null
+  kubectl -n argocd rollout status statefulset argocd-application-controller --timeout=180s >/dev/null \
+    || fail "GitOps: Argo CD's application controller did not come back after its restart"
   platform_repo=https://github.com/easypeasyops/platform.git
   links_repo=https://github.com/easypeasyops/links.git
   # shortly's project, as JSON (kubectl converts; the runner's python has no YAML module).
@@ -661,6 +670,10 @@ print(json.dumps(project))
   start=$SECONDS
   wait_app 240 "taking over prod"
   [[ "$(deployed_image prod)" == "$IMAGE" ]] || fail "GitOps: prod runs $(deployed_image prod), want $IMAGE"
+  # The canary below is judged only if Argo CD's render kept the analysis steps.
+  if ((monitoring)) && [[ "$(ro '{.spec.strategy.canary.steps[*].analysis.templates[*].templateName}')" != *canary* ]]; then
+    fail "GitOps: Argo CD rendered prod's canary without analysis (steps: $(ro '{.spec.strategy.canary.steps}')): ServiceMonitor is missing from its list of the cluster's APIs"
+  fi
   pass "GitOps: Argo CD took prod over from $GITOPS_REVISION (Synced, Healthy) in $((SECONDS - start))s"
 
   # Self-heal: a hand edit to something the chart sets is put back.
