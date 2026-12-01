@@ -22,7 +22,9 @@ import sys
 
 VALUES_REVISION = "targetRevision: {{ .values.revision | quote }}"
 PLATFORM_REVISION = "targetRevision: main\n"
-VALUE_FILES_END = "        {{- end }}\n"
+# The valueFiles loop's last line and its end: from platform PT-126 a second `{{- end }}`
+# at that indent closes the `enabled: false` parameters.
+VALUE_FILES_END = '          - {{ printf "$values/%s" . | quote }}\n        {{- end }}\n'
 
 
 def adjust(

@@ -19,7 +19,12 @@ PATCH = (
     "      path: .\n      helm:\n        releaseName: {{ .app | quote }}\n        valueFiles:\n"
     "        {{- range .values.files }}\n"
     '          - {{ printf "$values/%s" . | quote }}\n'
-    "        {{- end }}\n    - repoURL: {{ .values.repoURL | quote }}\n"
+    "        {{- end }}\n"
+    '        {{- if and (hasKey . "enabled") (not .enabled) }}\n'
+    "        parameters:\n"
+    '          - { name: suspended, value: "true" }\n'
+    "        {{- end }}\n"
+    "    - repoURL: {{ .values.repoURL | quote }}\n"
     "      targetRevision: {{ .values.revision | quote }}\n      ref: values\n"
     "    - repoURL: https://github.com/easypeasyops/platform.git\n"
     "      targetRevision: main\n      path: deploy/app-namespace\n"
