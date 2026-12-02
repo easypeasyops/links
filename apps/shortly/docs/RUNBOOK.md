@@ -1,6 +1,6 @@
 # shortly — Runbook
 
-> Last updated 2026-11-02 for v0.7.2 / chart 1.1.0. Mirrored at
+> Last updated 2026-12-01 for v0.8.0 / chart 1.4.0. Mirrored at
 > [Claude Docs](https://claude.ai/artifact/6bjjkcg6hjcAW2HbkHnUzV). Update both in the
 > same PR as the change they describe (see `CLAUDE.md`).
 
@@ -18,8 +18,8 @@ Operational procedures for shortly. shortly lives in `apps/shortly/` of the link
 | --- | --- |
 | Repo | [github.com/easypeasyops/links](https://github.com/easypeasyops/links), in `apps/shortly/` |
 | Image | `ghcr.io/easypeasyops/links/shortly` since v0.7.2 (released per app from links: platform plan 3.5); `ghcr.io/statsguy/shortly` up to v0.7.1. Each environment's file names its release's repository and digest. Deploy by digest, never by tag |
-| Current release | v0.7.2, `ghcr.io/easypeasyops/links/shortly@sha256:656822ee670d160ebde14c40308a411c9b3d1f1aa18d0935fb6cc580ddafa950` (previous: v0.7.1, `ghcr.io/statsguy/shortly@sha256:f8e4982b3a4197e0d68b83ef7bd06f0213bd54afffd65f4a088c21fd0852e046`) |
-| Environments | kind cluster `shortly`; staging in namespace `shortly-staging` (Deployment, 1 replica), prod in `shortly-prod` (Argo Rollout, canary releases, HPA 2–4 replicas). Scripts take the environment (`staging`, `prod`); `scripts/lib/namespaces.sh` maps it to the namespace |
+| Current release | v0.8.0, `ghcr.io/easypeasyops/links/shortly@sha256:76588f95b4bbb4de9a7cfe8584ba825fa33ea1a7843d3b7ec29584e7898e7fd8` (previous: v0.7.2, `ghcr.io/easypeasyops/links/shortly@sha256:656822ee670d160ebde14c40308a411c9b3d1f1aa18d0935fb6cc580ddafa950`) |
+| Environments | kind cluster `shortly`; staging in namespace `shortly-staging` (Deployment, 1 replica), prod in `shortly-prod` (Argo Rollout, canary releases, HPA 2–4 replicas). On the cluster now: staging only (deployed by the platform again since platform #430); prod has been off it since platform #80. Scripts take the environment (`staging`, `prod`); `scripts/lib/namespaces.sh` maps it to the namespace |
 | Capacity | about 250 req/s per pod within SLO; HPA targets about 170 (70% of a 500m CPU request) |
 | Helm release | `shortly` in each namespace; the platform's service chart (digest in `deploy/application/envs/<env>.yaml`), values in `deploy/service/` and `deploy/envs/` |
 | Canary (prod) | New versions get 10%, then 50% of the Gateway's traffic, each step judged by Prometheus (traffic, 5xx ≤ 1%, redirect p99 ≤ 250 ms), then 100%: about 7 min. A failed step aborts and `deploy.sh` rolls back. Rollbacks to the last 3 revisions are immediate. See Deploy |
