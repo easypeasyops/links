@@ -804,7 +804,7 @@ A slow or stuck platform install: the kind job's progress lines name what holds 
 
 Checks from the reusable workflows are named `<job> / <step job>`: `check / lint, type-check, test` and `image / build, scan, smoke-test image`; their steps are in `.github/workflows/reusable-*.yml`.
 
-A PR that changes only Markdown files (other than `docs/RUNBOOK.md`) skips the work in every CI job (`scripts/ci-scope.sh`): every check passes in under a minute with the notice "Docs-only change". If a PR you expected to be tested shows that notice, check its file list. A RUNBOOK change always runs everything, because the tests and the e2e read the current release digest from it.
+A PR that changes only Markdown files (other than `docs/RUNBOOK.md`) skips the work in every CI job (`scripts/ci-scope.sh`): every check passes in under a minute with the notice "Docs-only change". If a PR you expected to be tested shows that notice, check its file list. A RUNBOOK change always runs everything, because the tests and the e2e read the current release digest from it. A PR that changes only app code or tests (`src/`, `tests/`) runs `check` and `image` but skips both kind e2e jobs, with the notice "App code or tests only"; it finishes in a few minutes. The e2e then runs on the push to main: if that run is red after such a merge, the change broke something only a cluster shows (a probe, startup, a config variable), so revert it or fix it on main. To run the e2e on such a PR anyway, run CI by hand on its branch (`gh workflow run ci.yml --ref <branch>`).
 
 | Job → step | Usual cause | Reproduce and fix |
 | --- | --- | --- |
