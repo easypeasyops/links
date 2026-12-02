@@ -15,7 +15,9 @@ gateway:
   enabled: true
   hostnames: ["staging.sho.rt.localhost"]
 config:
-  baseUrl: "http://staging.sho.rt.localhost"
+  # The front door listens on 8080 on the laptop (RUNBOOK: Front door), so short links
+  # carry the port: without it, a link the UI shows doesn't open.
+  baseUrl: "http://staging.sho.rt.localhost:8080"
   logLevel: DEBUG
 resources:
   requests: { cpu: 25m, memory: 96Mi }
