@@ -54,7 +54,8 @@ the one reviewed with the code.
   it), and its description says where it sits in the stack.
 - A refactor and a behaviour change never share a PR.
 
-- Docs-only and record-digest PRs: turn on auto-merge (squash) when opening them; they merge
-  once CI is green. Docs-only PRs skip the CI work (`scripts/ci-scope.sh`).
-- Promotion PRs (`scripts/promote.sh … --pr`) and code / CI PRs: never auto-merge. Merging a
-  promotion is the deploy, so the human merge is the approval.
+- Docs-only, record-digest, code and CI PRs: turn on auto-merge (squash) when opening them;
+  they merge once CI is green (Emrah, 2026-12-02). Docs-only PRs skip the CI work, and PRs
+  that change nothing the kind e2e tests skip the e2e (`scripts/ci-scope.sh`).
+- Promotion PRs (`scripts/promote.sh … --pr`): never auto-merge. Merging a promotion is the
+  deploy, so the human merge is the approval.
