@@ -34,3 +34,16 @@ def test_no_duplicates_in_sample() -> None:
     # At 10k draws from 62**7, P(any collision) ≈ n²/2N ≈ 1.4e-5 — flake risk is negligible.
     n = 10_000
     assert len({generate_code() for _ in range(n)}) == n
+
+
+def test_draws_from_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The sample test above can't tell `random` from `secrets`; this pins the source.
+    calls: list[str] = []
+
+    def choice(seq: str) -> str:
+        calls.append(seq)
+        return seq[0]
+
+    monkeypatch.setattr("shortly.codes.secrets.choice", choice)
+    assert generate_code(3) == ALPHABET[0] * 3
+    assert calls == [ALPHABET] * 3
