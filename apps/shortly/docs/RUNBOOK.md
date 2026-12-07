@@ -23,7 +23,7 @@ Operational procedures for shortly. shortly lives in `apps/shortly/` of the link
 | Capacity | about 250 req/s per pod within SLO; HPA targets about 170 (70% of a 500m CPU request) |
 | Helm release | `shortly` in each namespace; the platform's service chart (digest in `deploy/application/envs/<env>.yaml`), values in `deploy/service/` and `deploy/envs/` |
 | Canary (prod) | New versions get 10%, then 50% of the Gateway's traffic, each step judged by Prometheus (traffic, 5xx ≤ 1%, redirect p99 ≤ 250 ms), then 100%: about 7 min. A failed step aborts and `deploy.sh` rolls back. Rollbacks to the last 3 revisions are immediate. See Deploy |
-| Deploys | GitOps: Argo CD (namespace `argocd`) syncs each environment from `deploy/envs/<env>.yaml` on `main` within 60 s. Promote with `scripts/promote.sh`; roll back by reverting the promotion PR. UI: http://argocd.localhost:8090 (front door) |
+| Deploys | GitOps: Argo CD (namespace `argocd`) syncs each environment from `deploy/envs/<env>.yaml` on `main` within 60 s. A release (`bump.yml`) reaches staging through a PR that merges itself; promote with `scripts/promote.sh`; roll back by reverting the promotion PR. UI: http://argocd.localhost:8090 (front door) |
 | Front door | Gateway `gateway/front-door` (Envoy Gateway); prod = `sho.rt.localhost`, staging = `staging.sho.rt.localhost`. Locally, always on: `http://sho.rt.localhost:8080/<code>`; the dev tools at `http://{argocd,grafana,prometheus,alertmanager}.localhost:8090` (the front door, Local cluster operations) |
 | Endpoints | `/` web UI (create a link in the browser) · `/healthz` liveness · `/readyz` readiness on port 8000 · `/metrics` on port **9100** (Prometheus only, by NetworkPolicy) |
 | Database | CloudNativePG Cluster `shortly-db` per namespace (Service `shortly-db-rw`); the app reads Secret `shortly-db-app` (key `uri`). The primary pod: `kubectl -n shortly-prod get cluster shortly-db -o jsonpath='{.status.currentPrimary}'` (`shortly-db-1` until a failover); psql there with `kubectl -n shortly-prod exec -it <primary> -c postgres -- psql -d shortly` |
@@ -98,14 +98,20 @@ A `trace_id` in a log line opens the full trace in Jaeger (`http://localhost:166
 
 A release is a pushed `shortly/vX.Y.Z` tag (the app, then its version: platform plan 3.5) on a `main` commit whose `apps/shortly/pyproject.toml` version matches; the workflow does the rest, publishing `ghcr.io/easypeasyops/links/shortly`. Releases up to v0.7.1 were plain `vX.Y.Z` tags and `ghcr.io/statsguy/shortly`.
 
-1. Open a PR that bumps `version` in `pyproject.toml` (semver: patch for fixes, minor for features, major for breaking API changes). Merge it once CI is green.
-2. Tag the merge commit and push the tag:
+1. Start the bump (semver: patch for fixes, minor for features; a major bump for breaking API changes is a hand-made PR). **Actions → Bump version → Run workflow**, or:
+
+   ```bash
+   gh workflow run bump.yml --repo easypeasyops/links -f app=shortly -f part=patch
+   ```
+
+   `bump.yml` opens the PR `shortly X.Y.Z` that bumps `version` in `pyproject.toml` and `uv.lock`, with auto-merge on: it merges once `ci` is green. Its `requested_by` input names who asked, for the PR (deploybot fills it in). The PRs this chain opens come from the `easypeasyops-release` GitHub App (variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY`): a PR opened with `GITHUB_TOKEN` would never get its `ci` check.
+2. The merge tags itself: `tag-release.yml` pushes `shortly/vX.Y.Z` on the merge commit, which starts the release. Only if that failed, tag by hand:
 
    ```bash
    git switch main && git pull
-   git tag shortly/v0.7.2 && git push origin shortly/v0.7.2
+   git tag shortly/v0.8.1 && git push origin shortly/v0.8.1
    ```
-3. Watch **Actions → Release**. It fails before publishing if the tag names no app, the tag and version differ or the image scan finds a fixable HIGH/CRITICAL vulnerability.
+3. Watch **Actions → Release**. Once the image is published, its `deploy-staging` job opens staging's deploy PR (`.github/scripts/deploy-pr.sh`): Deploy, below. It fails before publishing if the tag names no app, the tag and version differ or the image scan finds a fixable HIGH/CRITICAL vulnerability.
 4. Copy the digest from the GitHub Release notes. Every deploy uses this digest.
    An app's **first** release creates its package (`links/shortly`) as private, so the cluster can't pull it: make it public once, under the org's **Packages → links/shortly → Package settings → Change visibility**.
 5. Check the provenance. `promote.sh` and CI do this themselves for every promotion, but you can run the same check by hand:
@@ -116,16 +122,19 @@ A release is a pushed `shortly/vX.Y.Z` tag (the app, then its version: platform 
    # verified: built by …/release.yml@refs/tags/shortly/v0.7.2, from … refs/tags/shortly/v0.7.2 @ <commit>
    ```
 
-   It must exit 0. Then record the digest in the Quick reference above (`tests/test_deploy_gate.py` verifies the digest documented there), and promote it: Deploy, below.
+   It must exit 0. Record the digest in the Quick reference above when it is worth documenting (`tests/test_deploy_gate.py` and the e2e verify and use the digest documented there); the release reaches staging without it.
 
 **If the release workflow fails**
 
 | Failing step | Cause | Fix |
 | --- | --- | --- |
+| Bump version: `… is already tagged` | That version was released before | Bump again (`part=minor`), or fix `version` by hand in a PR |
+| Bump version: `doesn't hold … exactly once` | `pyproject.toml` or `uv.lock` doesn't hold the version where the workflow looks | Fix the file in a PR, then run it again |
 | Tag must match pyproject version | Tagged the wrong commit, or forgot the bump | `git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`; fix; re-tag |
 | Scan image | New fixable CVE in a dependency or base image | Bump it (`uv lock --upgrade-package <pkg>`, merge the Dependabot PR, or for a Debian package move `APT_UPGRADED` in the Dockerfile), merge, re-tag |
 | Build and push | Registry or network error | Re-run the job; nothing was published |
 | Attest / Create release | Permissions or API error | Re-run the job; the image is already pushed, so the digest is unchanged |
+| Open the staging deploy PR | The release app's token (variable or secret missing, app not installed on links) or an API error | Re-run the job; or open the PR by hand: `scripts/promote.sh staging <digest> --pr` |
 
 Never move or re-use a published tag; cut a new patch version instead.
 
@@ -133,14 +142,12 @@ Never move or re-use a published tag; cut a new patch version instead.
 
 Staging and prod are deployed by **Argo CD from git** (docs/DESIGN.md, GitOps with Argo CD). What runs in an environment is the `image.repository` and `image.digest` in `deploy/envs/<env>.yaml` on `main` (`promote.sh` writes both); a merged PR that changes it is the deploy, and Argo CD applies it within a minute. Promote the verified digest to staging, check it, then promote the identical digest to prod. Never rebuild for prod.
 
-1. Promote to staging. `promote.sh` verifies the digest's provenance, writes it into the env file with its version, and with `--pr` opens the PR:
+1. Staging gets every release by itself: the release opens the PR `deploy: shortly staging runs vX.Y.Z`, which writes `digest: "sha256:…" # shortly vX.Y.Z` into `deploy/envs/staging.yaml` and merges itself once `ci` (which verifies the provenance) is green. **That merge is the deploy.** For a digest the release didn't deploy, `promote.sh` verifies its provenance, writes it into the env file and with `--pr` opens the PR; merge it yourself:
 
    ```bash
    git switch main && git pull
    scripts/promote.sh staging sha256:<digest from the release notes> --pr
    ```
-
-   CI verifies the provenance again. **Merge the PR: that is the deploy.**
 2. Watch Argo CD sync it (the migration Job runs first, as a PreSync hook):
 
    ```bash

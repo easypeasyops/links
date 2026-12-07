@@ -581,7 +581,7 @@ flowchart TB
   check --> merge[merge to main]
   image --> merge
   k8s --> merge
-  merge --> tag[git tag shortly/vX.Y.Z]
+  merge --> tag[bump.yml PR merged → tag-release.yml tags shortly/vX.Y.Z]
   tag --> match --> scan2 --> pushImg --> attest --> ghRel
   ghRel --> verify --> stg --> prod
   stg --> admit
@@ -664,7 +664,7 @@ The canary drills (PR #40) brought it back to **8–10 minutes** (8m19s and 9m59
 
 ### Release workflow — “Publish one immutable, attributable artifact”
 
-Triggered only by an app's tag, `<app>/vX.Y.Z` (`shortly/v0.7.2`): the repo holds its apps under `apps/<app>/` and releases each on its own (platform plan 3.5). The tag names the app; the image is `ghcr.io/easypeasyops/links/<app>`, the form the platform's deploy gate and admission policy accept only with this workflow's provenance at that app's tag. CI on main never publishes; publishing is an explicit human act (tag after merge). Releases up to v0.7.1 were plain `vX.Y.Z` tags and `ghcr.io/statsguy/shortly`; since 3.5's contract (platform #49) the deploy gate and the admission policy refuse that form, so going back to them is no longer possible (v0.7.2 is the same code as v0.7.1).
+Triggered only by an app's tag, `<app>/vX.Y.Z` (`shortly/v0.7.2`): the repo holds its apps under `apps/<app>/` and releases each on its own (platform plan 3.5). The tag names the app; the image is `ghcr.io/easypeasyops/links/<app>`, the form the platform's deploy gate and admission policy accept only with this workflow's provenance at that app's tag. CI on main never publishes; publishing is an explicit human act: running `bump.yml`, whose version-bump PR's merge `tag-release.yml` tags (with the release GitHub App's token: a tag pushed with `GITHUB_TOKEN` starts no workflow). The release then opens staging's deploy PR itself (`.github/scripts/deploy-pr.sh`). Releases up to v0.7.1 were plain `vX.Y.Z` tags and `ghcr.io/statsguy/shortly`; since 3.5's contract (platform #49) the deploy gate and the admission policy refuse that form, so going back to them is no longer possible (v0.7.2 is the same code as v0.7.1).
 
 | Piece | Why |
 | --- | --- |
@@ -840,7 +840,7 @@ Since chart 0.10.0, nobody runs `helm upgrade` against staging or prod. **Argo C
 
 ```mermaid
 flowchart LR
-  R[release.yml<br/>tag shortly/vX.Y.Z → digest] --> P1[scripts/promote.sh staging<br/>verify provenance, write digest]
+  R[release.yml<br/>tag shortly/vX.Y.Z → digest] --> P1[deploy-pr.sh staging<br/>write digest, auto-merge on]
   P1 --> PR1[PR: deploy/envs/staging.yaml] --> CI1{CI: provenance,<br/>chart, e2e}
   CI1 -->|merge| M1[main] -->|≤ 60 s| A1[Argo CD syncs staging]
   A1 --> P2[scripts/promote.sh prod<br/>+ staging ran it?] --> PR2[PR: deploy/envs/prod.yaml] --> CI2{CI: same,<br/>+ staging first}
@@ -849,7 +849,7 @@ flowchart LR
 
 **What is in git.** Since platform plan 3.3, an app's Applications come from the platform's ApplicationSet (`easypeasyops/platform` `apps/applicationset.yaml`), one per env file, under the app's AppProject. Platform #80 took `apps/shortly/` out of the platform; platform #430 brought back staging only, so the platform deploys `shortly-staging` from its own copy of staging's env file and an AppProject that names `shortly-staging` alone. shortly's env files and AppProject, in the platform's format, are also in this repository: `deploy/application/envs/<env>.yaml` and `deploy/application/project.yaml`. Nothing on a real cluster reads them; `deploy.sh` and CI's e2e do (`scripts/lib/platform.sh`), and e2e step 12 gives them to the platform's ApplicationSet, which generates `shortly-prod` from prod's. What follows describes that Application. The AppProject allows (the service chart, this repository and the platform repo; the two namespaces, which its Applications create, and nothing else cluster-scoped). Each renders the platform's **service chart** from GHCR, pinned by digest in that env file, with values from this repository's `main`, layered: `deploy/service/values.yaml`, `deploy/service/slo-rules.values.yaml` (generated), `deploy/envs/<env>.yaml`. The last names the release itself (`image.repository` and `image.digest`: releases moved from `ghcr.io/statsguy/shortly` to `ghcr.io/easypeasyops/links/shortly` in platform plan 3.5, so each environment names its release's repository). So the platform owns *how* shortly runs (the chart and its pin) and this repository owns *what* runs (its values and digests). `scripts/cluster.sh` applies the platform's `apps` root. Since plan step 3.4, CI's e2e (step 12) deploys through that same ApplicationSet; links' own Argo CD objects are gone. links' own chart (`deploy/helm/shortly`) is gone too: `deploy/service/` is shortly's only deploy configuration. Argo CD polls `main` every 60 s. Sync is automatic, with `prune` (a resource removed from the chart is removed from the cluster) and `selfHeal` (a hand edit is put back within seconds).
 
-**A merged PR is a deploy, a revert is a rollback.** `scripts/promote.sh <env> <digest>` checks the digest's provenance (the same `verify-image.sh` as `deploy.sh`) and writes it, with its version, into the env file; `--pr` also opens the PR. Merging is the approval. Reverting the PR is the rollback; for prod inside the Rollout's `rollbackWindow` that takes seconds, without canary steps.
+**A merged PR is a deploy, a revert is a rollback.** `scripts/promote.sh <env> <digest>` checks the digest's provenance (the same `verify-image.sh` as `deploy.sh`) and writes it, with its version, into the env file; `--pr` also opens the PR. A release skips that step for staging: `release.yml` opens staging's PR with the release GitHub App's token (so its CI runs) and turns on auto-merge, so `ci`, which verifies the provenance, is staging's approval. Merging is the approval. Reverting the PR is the rollback; for prod inside the Rollout's `rollbackWindow` that takes seconds, without canary steps.
 
 **The guards `deploy.sh` used to apply now run in CI**, on the files, because whatever is merged gets deployed:
 
