@@ -7,7 +7,7 @@
 environment: staging
 image:
   repository: ghcr.io/easypeasyops/links/shortly # each release names its own (platform plan 3.5)
-  digest: "sha256:76588f95b4bbb4de9a7cfe8584ba825fa33ea1a7843d3b7ec29584e7898e7fd8" # shortly v0.8.0, rolled back
+  digest: "sha256:9a77162e301ab056c7996a529567e25ab8141d277879535ab8b779b58f1b179f" # shortly v0.8.2
 replicaCount: 1
 autoscaling:
   enabled: false # one fixed, small pod: staging proves correctness, not capacity
