@@ -1,0 +1,117 @@
+name: Bump version
+
+# Actions → Bump version → Run workflow (later also deploybot from Slack): opens the
+# PR that bumps `version` in apps/<app>/pyproject.toml and the same line in its uv.lock, with
+# auto-merge on. Once `ci` is green it merges; tag-release.yml tags the merge, release.yml
+# releases it, and staging gets its deploy PR. Apply a migration the new version needs first.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: The app to bump
+        default: shortly
+      part:
+        description: Which part of the version
+        type: choice
+        options: [patch, minor]
+        default: patch
+      requested_by:
+        description: Who asked for it, for the PR (the Slack bot fills it in)
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-${{ inputs.app }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: open the version bump PR
+    if: github.ref == 'refs/heads/main' # a release starts from main only
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      # Writes the new version into both files and old=/new= to the output; changes nothing
+      # when a file doesn't hold the version where it should.
+      - name: Bump the version
+        id: bump
+        env:
+          APP: ${{ inputs.app }}
+          PART: ${{ inputs.part }}
+        run: |
+          [[ "$APP" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::$APP is not an app name"; exit 1; }
+          [[ "$PART" =~ ^(patch|minor)$ ]] || { echo "::error::$PART is not patch or minor"; exit 1; }
+          python3 - "$APP" "$PART" >>"$GITHUB_OUTPUT" <<'EOF'
+          import re, sys, tomllib
+          from pathlib import Path
+
+          app, part = sys.argv[1:]
+          project, lock = Path(f"apps/{app}/pyproject.toml"), Path(f"apps/{app}/uv.lock")
+          old = tomllib.loads(project.read_text())["project"]["version"]
+          major, minor, patch = map(int, old.split("."))
+          new = f"{major}.{minor}.{patch + 1}" if part == "patch" else f"{major}.{minor + 1}.0"
+          edits = {
+              project: f'version = "{old}"\n',
+              lock: f'[[package]]\nname = "{app}"\nversion = "{old}"\n',
+          }
+          texts = {}
+          for path, line in edits.items():
+              text = path.read_text()
+              if text.count(line) != 1:
+                  sys.exit(f"::error::{path} doesn't hold {line!r} exactly once")
+              texts[path] = text.replace(line, line.replace(old, new))
+          for path, text in texts.items():
+              path.write_text(text)
+          print(f"old={old}\nnew={new}")
+          EOF
+
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: token
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      # With the release app's token, as deploy-pr.sh: a PR opened with GITHUB_TOKEN would
+      # never get its `ci` check, and the commits are signed as the app.
+      - name: Open the PR
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          APP: ${{ inputs.app }}
+          OLD: ${{ steps.bump.outputs.old }}
+          NEW: ${{ steps.bump.outputs.new }}
+          REQUESTED_BY: ${{ inputs.requested_by }}
+        run: |
+          repo=$GITHUB_REPOSITORY
+          [[ "$REQUESTED_BY" =~ ^[A-Za-z0-9._\ -]{0,80}$ ]] || { echo "::error::requested_by is not a name"; exit 1; }
+          if gh api "repos/$repo/git/ref/tags/$APP/v$NEW" >/dev/null 2>&1; then
+            echo "::error::$APP/v$NEW is already tagged"
+            exit 1
+          fi
+          title="$APP $NEW"
+          branch="release/$APP-v$NEW"
+          gh api "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$(git rev-parse HEAD)" >/dev/null
+          # The request body goes in on stdin: a lock file's base64 is longer than one
+          # command-line argument may be (hotel_social_posts' aipostit failed with "Argument list too long").
+          for file in "apps/$APP/pyproject.toml" "apps/$APP/uv.lock"; do
+            jq -n --arg branch "$branch" --arg message "$title" \
+              --arg sha "$(git rev-parse "HEAD:$file")" --rawfile content <(base64 -w0 "$file") \
+              '{branch: $branch, message: $message, sha: $sha, content: $content}' |
+              gh api -X PUT "repos/$repo/contents/$file" --input - >/dev/null
+          done
+          body="**Repo:** links · **Stack:** the release of $APP **$NEW** · **Waits on:** nothing.
+
+          Bumps \`version\` in \`apps/$APP/pyproject.toml\` and \`apps/$APP/uv.lock\` from $OLD to $NEW. Merging tags \`$APP/v$NEW\`: the release workflow builds it and opens staging's deploy PR. Apply any migration $NEW needs before this merges.
+          ${REQUESTED_BY:+
+          Requested by $REQUESTED_BY.}
+
+          Opened by \`.github/workflows/bump.yml\`."
+          url=$(gh pr create --repo "$repo" --base main --head "$branch" --title "$title" --body "$body")
+          gh pr merge "$branch" --repo "$repo" --auto --squash
+          echo "::notice::$url merges once ci is green, then staging gets $APP $NEW"
