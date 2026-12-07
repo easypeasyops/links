@@ -36,10 +36,11 @@ FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3
 
 # Debian's security fixes the base image doesn't carry yet (2026-11: zlib1g and apt, HIGH,
 # fixed in Debian but not in the newest python image, so the Trivy gate failed every PR;
-# 2026-12: libzstd1, CVE-2026-124851, HIGH, the same way).
+# 2026-12: libzstd1, CVE-2026-124851, HIGH, the same way; then openssl and libssl3t64,
+# CVE-2026-107494 and CVE-2026-124709, HIGH).
 # The layer is cached: when the scan names a Debian package again, move the date to run it
 # again (RUNBOOK: CI failures).
-ARG APT_UPGRADED=2026-12-01
+ARG APT_UPGRADED=2026-12-07
 RUN : "upgraded $APT_UPGRADED" \
  && apt-get update \
  && apt-get upgrade --yes \
