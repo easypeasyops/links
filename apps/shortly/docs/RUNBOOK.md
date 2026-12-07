@@ -23,7 +23,7 @@ Operational procedures for shortly. shortly lives in `apps/shortly/` of the link
 | Capacity | about 250 req/s per pod within SLO; HPA targets about 170 (70% of a 500m CPU request) |
 | Helm release | `shortly` in each namespace; the platform's service chart (digest in `deploy/application/envs/<env>.yaml`), values in `deploy/service/` and `deploy/envs/` |
 | Canary (prod) | New versions get 10%, then 50% of the Gateway's traffic, each step judged by Prometheus (traffic, 5xx ≤ 1%, redirect p99 ≤ 250 ms), then 100%: about 7 min. A failed step aborts and `deploy.sh` rolls back. Rollbacks to the last 3 revisions are immediate. See Deploy |
-| Deploys | GitOps: Argo CD (namespace `argocd`) syncs each environment from `deploy/envs/<env>.yaml` on `main` within 60 s. A release (`bump.yml`) reaches staging through a PR that merges itself; promote with `scripts/promote.sh`; roll back by reverting the promotion PR. UI: http://argocd.localhost:8090 (front door) |
+| Deploys | GitOps: Argo CD (namespace `argocd`) syncs each environment from `deploy/envs/<env>.yaml` on `main` within 60 s. A release (`bump.yml`) reaches staging through a PR that merges itself; `promote.yml` opens prod's PR, `rollback.yml <env>` the PR back to the previous release (prod's wait for review); by hand, `scripts/promote.sh` or reverting the promotion PR. UI: http://argocd.localhost:8090 (front door) |
 | Front door | Gateway `gateway/front-door` (Envoy Gateway); prod = `sho.rt.localhost`, staging = `staging.sho.rt.localhost`. Locally, always on: `http://sho.rt.localhost:8080/<code>`; the dev tools at `http://{argocd,grafana,prometheus,alertmanager}.localhost:8090` (the front door, Local cluster operations) |
 | Endpoints | `/` web UI (create a link in the browser) · `/healthz` liveness · `/readyz` readiness on port 8000 · `/metrics` on port **9100** (Prometheus only, by NetworkPolicy) |
 | Database | CloudNativePG Cluster `shortly-db` per namespace (Service `shortly-db-rw`); the app reads Secret `shortly-db-app` (key `uri`). The primary pod: `kubectl -n shortly-prod get cluster shortly-db -o jsonpath='{.status.currentPrimary}'` (`shortly-db-1` until a failover); psql there with `kubectl -n shortly-prod exec -it <primary> -c postgres -- psql -d shortly` |
@@ -162,7 +162,13 @@ Staging and prod are deployed by **Argo CD from git** (docs/DESIGN.md, GitOps wi
    curl -s -X POST http://staging.sho.rt.localhost:8080/links -H 'content-type: application/json' -d '{"url":"https://example.com"}'
    curl -si http://staging.sho.rt.localhost:8080/<code from the response> | head -3   # expect 307 + Location
    ```
-4. Promote the same digest to prod. `promote.sh` (and CI) refuse a digest that staging hasn't run on `main`:
+4. Promote the same digest to prod. **Actions → Promote to prod → Run workflow**, or:
+
+   ```bash
+   gh workflow run promote.yml --repo easypeasyops/links -f app=shortly
+   ```
+
+   `promote.yml` reads the digest and version from `deploy/envs/staging.yaml` on `main` and opens the PR `deploy: shortly prod runs vX.Y.Z, the digest staging runs` (nothing when prod already runs it). It never merges itself: review it and merge it yourself. Its `requested_by` input names who asked (deploybot fills it in). By hand, `promote.sh` does the same; it (and CI) refuse a digest that staging hasn't run on `main`:
 
    ```bash
    git switch main && git pull
@@ -257,7 +263,15 @@ Roll back first, investigate second: when a release is bad, restore the last goo
 
 **Automatic.** A staging release whose pods never become ready stalls with the old pods serving. In prod, a canary that fails analysis or isn't ready within 180 s is aborted: all traffic stays on the old version. Either way the environment keeps working; git still names the bad digest, so finish with a manual rollback (the revert below) to make git true again.
 
-**Manual: revert the promotion** (the release deployed fine but misbehaves, or a canary was aborted):
+**Manual: the rollback workflow** (the release deployed fine but misbehaves, or a canary was aborted). **Actions → Roll back → Run workflow**, or:
+
+```bash
+gh workflow run rollback.yml --repo easypeasyops/links -f app=shortly -f env=staging   # or env=prod
+```
+
+`rollback.yml` reads the version the environment runs from its digest line, finds the `shortly/v*` release before it, and opens the PR `deploy: shortly <env> rolls back to vX.Y.Z` with that release's digest (from its release notes). Staging's PR merges itself once `ci` is green; prod's waits for your review and merge, as every prod PR. Run it again to go back one more release. Then verify (step 2 below).
+
+**Manual: revert the promotion** (to go back to a digest that isn't the previous release):
 
 1. Find the promotion PR and revert it:
 
