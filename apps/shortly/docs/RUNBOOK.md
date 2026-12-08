@@ -98,13 +98,15 @@ A `trace_id` in a log line opens the full trace in Jaeger (`http://localhost:166
 
 A release is a pushed `shortly/vX.Y.Z` tag (the app, then its version: platform plan 3.5) on a `main` commit whose `apps/shortly/pyproject.toml` version matches; the workflow does the rest, publishing `ghcr.io/easypeasyops/links/shortly`. Releases up to v0.7.1 were plain `vX.Y.Z` tags and `ghcr.io/statsguy/shortly`.
 
-1. Start the bump (semver: patch for fixes, minor for features; a major bump for breaking API changes is a hand-made PR). **Actions → Bump version → Run workflow**, or:
+1. Start the bump (semver: patch for fixes, minor for features; a major bump for breaking API changes is a hand-made PR). In Slack, `/shortly release patch` (or `minor`) in #shortly-deploys (deploybot, below); or **Actions → Bump version → Run workflow**; or:
 
    ```bash
    gh workflow run bump.yml --repo easypeasyops/links -f app=shortly -f part=patch
    ```
 
-   `bump.yml` opens the PR `shortly X.Y.Z` that bumps `version` in `pyproject.toml` and `uv.lock`, with auto-merge on: it merges once `ci` is green. Its `requested_by` input names who asked, for the PR (deploybot fills it in). The PRs this chain opens come from the `easypeasyops-release` GitHub App (variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY`): a PR opened with `GITHUB_TOKEN` would never get its `ci` check.
+   `bump.yml` opens the PR `shortly X.Y.Z` that bumps `version` in `pyproject.toml` and `uv.lock`, with auto-merge on: it merges once `ci` is green. Its `requested_by` input names who asked, for the PR (deploybot fills it in).
+
+   **From Slack:** deploybot (code in [hotel_social_posts `apps/deploybot/`](https://github.com/easypeasyops/hotel_social_posts/tree/main/apps/deploybot), running in the platform's `deploybot-ops`) answers `/shortly` in #shortly-deploys only. `/shortly status` (anyone there) says which release staging and prod run, from the env files on `main`; `release`, `promote` and `rollback` are for its allowed users and start the same three workflows, through its own GitHub App, with the Slack name as `requested_by`. Its reply in the channel links the run. `/shortly` alone shows the help. If it doesn't answer, check `kubectl -n deploybot-ops get pods` (Ready only while its Slack connection is up) and deploybot's RUNBOOK. The PRs this chain opens come from the `easypeasyops-release` GitHub App (variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY`): a PR opened with `GITHUB_TOKEN` would never get its `ci` check.
 2. The merge tags itself: `tag-release.yml` pushes `shortly/vX.Y.Z` on the merge commit, which starts the release. Only if that failed, tag by hand:
 
    ```bash
@@ -162,7 +164,7 @@ Staging and prod are deployed by **Argo CD from git** (docs/DESIGN.md, GitOps wi
    curl -s -X POST http://staging.sho.rt.localhost:8080/links -H 'content-type: application/json' -d '{"url":"https://example.com"}'
    curl -si http://staging.sho.rt.localhost:8080/<code from the response> | head -3   # expect 307 + Location
    ```
-4. Promote the same digest to prod. **Actions → Promote to prod → Run workflow**, or:
+4. Promote the same digest to prod. In Slack, `/shortly promote` in #shortly-deploys; or **Actions → Promote to prod → Run workflow**; or:
 
    ```bash
    gh workflow run promote.yml --repo easypeasyops/links -f app=shortly
@@ -263,7 +265,7 @@ Roll back first, investigate second: when a release is bad, restore the last goo
 
 **Automatic.** A staging release whose pods never become ready stalls with the old pods serving. In prod, a canary that fails analysis or isn't ready within 180 s is aborted: all traffic stays on the old version. Either way the environment keeps working; git still names the bad digest, so finish with a manual rollback (the revert below) to make git true again.
 
-**Manual: the rollback workflow** (the release deployed fine but misbehaves, or a canary was aborted). **Actions → Roll back → Run workflow**, or:
+**Manual: the rollback workflow** (the release deployed fine but misbehaves, or a canary was aborted). In Slack, `/shortly rollback staging` (or `prod`) in #shortly-deploys; or **Actions → Roll back → Run workflow**; or:
 
 ```bash
 gh workflow run rollback.yml --repo easypeasyops/links -f app=shortly -f env=staging   # or env=prod
