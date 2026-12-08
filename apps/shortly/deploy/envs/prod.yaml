@@ -9,7 +9,7 @@
 environment: prod
 image:
   repository: ghcr.io/easypeasyops/links/shortly # each release names its own (platform plan 3.5)
-  digest: "sha256:656822ee670d160ebde14c40308a411c9b3d1f1aa18d0935fb6cc580ddafa950" # v0.7.2
+  digest: "sha256:9a77162e301ab056c7996a529567e25ab8141d277879535ab8b779b58f1b179f" # shortly v0.8.2, as staging
 autoscaling:
   minReplicas: 2
   maxReplicas: 4
