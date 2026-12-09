@@ -4,8 +4,8 @@
 // is where a new platform proves itself on shortly (DESIGN, "Platform changes arrive in
 // waves"): it squash auto-merges once `ci` (required on main) is green. When the e2e
 // trips on shortly's own scripts (#185), fix them on Renovate's branch. links pins no
-// service chart in ci.yml, so only the platform manager runs. Tick "run again" on the Dependency Dashboard
-// to open the PR before the weekly run.
+// service chart in ci.yml, so only the platform manager runs. Tick "run again" on the
+// Dependency Dashboard to open the PR before the weekly run.
 //
 // Needs the Renovate GitHub App installed on the repo.
 {
