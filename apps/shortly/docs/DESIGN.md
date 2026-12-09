@@ -692,7 +692,7 @@ gh attestation verify oci://ghcr.io/easypeasyops/links/shortly@<digest> --owner 
 | GitHub Actions | Commit SHA (not floating tag) | A compromised or retagged action cannot silently change CI |
 | Workflow tokens | Least-privilege `permissions`; `persist-credentials: false` | Stolen job tokens should not push code or packages they do not need |
 
-**Keeping pins fresh without silent drift.** Dependabot opens weekly PRs for uv deps (grouped) and base-image digests, and a monthly grouped PR for action SHAs; CI decides whether each bump is safe. `tests/test_toolchain.py` fails if the Dockerfile's Python differs from `.python-version`, so an interpreter bump is always a deliberate paired change.
+**Keeping pins fresh without silent drift.** Dependabot opens weekly PRs for uv deps (grouped) and base-image digests, and a monthly grouped PR for action SHAs; CI decides whether each bump is safe. Renovate (`.github/renovate.json5`) opens a weekly PR moving the platform pin, `platform.lock` and the reusable workflows' SHAs together, which Dependabot can't; it squash auto-merges once `ci` is green, and when the e2e trips on shortly's scripts they are fixed on Renovate's branch. `tests/test_toolchain.py` fails if the Dockerfile's Python differs from `.python-version`, so an interpreter bump is always a deliberate paired change.
 
 ### Two gates for provenance (deploy script + admission)
 

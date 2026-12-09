@@ -1,0 +1,37 @@
+// Renovate moves the platform pin, which Dependabot can't (dependabot.yaml has the rest):
+// the commit in platform.lock and the reusable workflows' SHAs in ci.yml are one
+// dependency, so they move in one PR, weekly, to the platform's main. That PR's kind e2e
+// is where a new platform proves itself on shortly (DESIGN, "Platform changes arrive in
+// waves"): it squash auto-merges once `ci` (required on main) is green. When the e2e
+// trips on shortly's own scripts (#185), fix them on Renovate's branch. links pins no
+// service chart in ci.yml, so only the platform manager runs. Tick "run again" on the
+// Dependency Dashboard to open the PR before the weekly run.
+//
+// Needs the Renovate GitHub App installed on the repo.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", "schedule:weekly"],
+  enabledManagers: ["custom.regex"],
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^platform\\.lock$/", "/^\\.github/workflows/ci\\.yml$/"],
+      matchStrings: [
+        "easypeasyops/platform(?:/\\.github/workflows/[\\w.-]+)?@(?<currentDigest>[a-f0-9]{40})",
+        "ref: (?<currentDigest>[a-f0-9]{40}) # platform\\.lock",
+      ],
+      depNameTemplate: "easypeasyops/platform",
+      packageNameTemplate: "https://github.com/easypeasyops/platform",
+      datasourceTemplate: "git-refs",
+      currentValueTemplate: "main",
+    },
+  ],
+  packageRules: [
+    {
+      matchDepNames: ["easypeasyops/platform"],
+      commitMessageTopic: "platform.lock",
+      automerge: true,
+      automergeStrategy: "squash",
+    },
+  ],
+}
