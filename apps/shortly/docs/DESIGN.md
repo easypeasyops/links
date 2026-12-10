@@ -468,6 +468,8 @@ All series are per `namespace`, so staging and prod keep separate budgets.
 
 **A minimum of bad events.** Each pair also needs at least 5 bad events in its long window (`MIN_BAD_EVENTS` in `scripts/gen_slo_rules.py`, from the recorded `slo:sli_events:increase<window>`). A ratio alone can't tell 1 slow request out of 3 in a quiet hour (33%) from 300 out of 900. Five is low enough that a real incident on a quiet service still alerts, and that a sustained tail adds up (the promtool test: 1 slow create an hour pages after 6 hours). It would not have silenced the page during the v0.7.1 canary, rightly: 7% of about 670 creates over 100 ms is a real tail (Known limitations).
 
+**A minimum of requests for a ticket.** A ticket pair also needs at least 1000 requests in its long window, 1d or 3d (`MIN_TICKET_EVENTS`). A slow burn read from a few hundred requests is noise, not a trend: a rebuilt cluster's Prometheus starts empty, and servicemonitor opened a ticket on 16 slow requests out of 346 on its first day. Pages need no such count, so a real incident on a quiet service still pages (the promtool tests: the quiet hour and the v0.7.1 canary page without a ticket).
+
 | Severity | Fires when (either pair) | Budget spent by then | `for` |
 | --- | --- | --- | --- |
 | page | 14.4x over 1h and 5m, or 6x over 6h and 30m | 2% or 5% | 2m |

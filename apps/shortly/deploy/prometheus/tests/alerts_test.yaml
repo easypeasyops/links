@@ -122,7 +122,8 @@ tests:
 
   # A quiet hour: 3 creates an hour, 1 of them slow (33%, far over any burn threshold). One
   # slow request is not an incident: below MIN_BAD_EVENTS (5) in the long window, nothing
-  # fires. A sustained tail still alerts once it adds up: here at 6 bad events in 6 hours.
+  # fires. A sustained tail still pages once it adds up: here at 6 bad events in 6 hours. No
+  # ticket: about 20 requests is far below MIN_TICKET_EVENTS (1000) in its 1d or 3d window.
   - name: one slow request on a quiet service does not page
     interval: 1m
     input_series:
@@ -142,14 +143,11 @@ tests:
               summary: 'create-latency: error budget burning fast (14.4x over 1h or 6x over 6h)'
               description: 'POST /links answers in under 100 ms: objective 0.99 over 30 days. At this pace the whole budget lasts only 2 to 5 days.'
               runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts
-          - exp_labels: {severity: ticket, slo: create-latency}
-            exp_annotations:
-              summary: 'create-latency: error budget burning steadily (3x over 1d or 1x over 3d)'
-              description: 'POST /links answers in under 100 ms: objective 0.99 over 30 days. At this pace the whole budget lasts only 10 to 30 days.'
-              runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts
 
   # The v0.7.1 canary on the kind cluster (2026-10-24): about 44 creates a minute, 7% over
   # 100 ms, on an otherwise idle prod. A real tail, so the guard must not hide it: it pages.
+  # The ticket waits for MIN_TICKET_EVENTS (1000) requests in its long window: reached at
+  # about 23 minutes, so with its 15-minute `for` it isn't firing yet at 30.
   - name: a real latency tail on modest traffic still pages
     interval: 1m
     input_series:
@@ -165,11 +163,6 @@ tests:
             exp_annotations:
               summary: 'create-latency: error budget burning fast (14.4x over 1h or 6x over 6h)'
               description: 'POST /links answers in under 100 ms: objective 0.99 over 30 days. At this pace the whole budget lasts only 2 to 5 days.'
-              runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts
-          - exp_labels: {namespace: prod, severity: ticket, slo: create-latency}
-            exp_annotations:
-              summary: 'create-latency: error budget burning steadily (3x over 1d or 1x over 3d)'
-              description: 'POST /links answers in under 100 ms: objective 0.99 over 30 days. At this pace the whole budget lasts only 10 to 30 days.'
               runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#slo-burn-rate-alerts
 
   # Staging and prod are separate budgets: an outage in staging must not page for prod.
