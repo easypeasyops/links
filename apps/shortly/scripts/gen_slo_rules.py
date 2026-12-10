@@ -15,6 +15,10 @@ still happening?), so it fires fast on a real incident and stops soon after reco
 Each alert also needs MIN_BAD_EVENTS bad events in its long window. A ratio alone can't tell
 1 slow request out of 3 (a quiet hour, 33%) from 300 out of 900: on low traffic it pages on
 a single event. (Workbook, "Low-traffic services and error budget alerting".)
+
+A ticket also needs MIN_TICKET_EVENTS requests in its long window. A slow burn read from a
+few hundred requests (a rebuilt cluster's first day: 16 slow out of 346) is noise, not a
+trend; a page needs no such count, so a real incident on a quiet service still pages.
 """
 
 import argparse
@@ -45,6 +49,8 @@ PACE = {"page": "burning fast", "ticket": "burning steadily"}
 # Small enough that a real incident on a quiet service still alerts (5 failed requests in an
 # hour); large enough that one or two unlucky requests don't wake anyone.
 MIN_BAD_EVENTS = 5
+# Below this many requests in its long window (1d or 3d), no ticket alert fires.
+MIN_TICKET_EVENTS = 1000
 LONG_WINDOWS = sorted(
     {long for _, pairs, _ in BURN_ALERTS for long, _, _ in pairs}, key=WINDOWS.index
 )
@@ -137,7 +143,13 @@ def build(spec: dict[str, Any]) -> dict[str, Any]:
                 f"(slo:sli_error:ratio_rate{long}{sel} > {fmt(rate * budget)}"
                 f" and slo:sli_error:ratio_rate{short}{sel} > {fmt(rate * budget)}"
                 f" and slo:sli_error:ratio_rate{long}{sel} * slo:sli_events:increase{long}{sel}"
-                f" >= {MIN_BAD_EVENTS})"
+                f" >= {MIN_BAD_EVENTS}"
+                + (
+                    f" and slo:sli_events:increase{long}{sel} >= {MIN_TICKET_EVENTS}"
+                    if severity == "ticket"
+                    else ""
+                )
+                + ")"
                 for long, short, rate in pairs
             ]
             windows = " or ".join(f"{rate:g}x over {long}" for long, _, rate in pairs)

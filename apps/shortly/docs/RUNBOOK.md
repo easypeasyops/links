@@ -420,7 +420,7 @@ Ask the questions in order; the first yes picks the playbook below.
 | `page` | 2% of the 30-day budget gone in an hour, or 5% in six hours; still happening | Now. Mitigate first, investigate after |
 | `ticket` | 10% gone in a day or three days; a slow leak | Working hours. Find the cause before the budget runs out |
 
-Either needs at least 5 bad requests in its long window: a single slow request on a quiet service doesn't page. On the kind cluster the latency SLOs burn whenever it serves traffic (DESIGN, Known limitations): check whether the old and new versions are equally slow before blaming a release.
+Either needs at least 5 bad requests in its long window: a single slow request on a quiet service doesn't page. A ticket also needs at least 1000 requests in its long window (a day or three days), so a quiet service or a freshly rebuilt cluster pages on a real incident but opens no ticket for a slow burn. On the kind cluster the latency SLOs burn whenever it serves traffic (DESIGN, Known limitations): check whether the old and new versions are equally slow before blaming a release.
 
 1. Find the scale and the shape:
 
