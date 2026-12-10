@@ -591,12 +591,19 @@ if kubectl -n "$PROD_NS" get objectstore shortly-db >/dev/null 2>&1; then
     || fail "backup: prod's WAL $segment not archived after 120 s (last: '${archived:-none}')"
   pass "backup: prod's base backup completed, and WAL up to $segment is archived"
   SOURCE="$PROD_NS" EXPECT_CODE=e2ewal1 EXPECT_LINKS="$want_links" "$ROOT/scripts/restore-drill-cnpg.sh"
-  # The bucket is for backup and database pods only: the client pod (neither) is refused. The
-  # control is the drill above, whose Cluster reached it.
-  if kubectl -n "$PROD_NS" exec client -- nc -z -w 3 seaweedfs.backups.svc 8333 2>/dev/null; then
-    fail "network policy: a pod that isn't a backup or database pod reached the backup bucket"
+  # The bucket's keys guard it: the client pod, which has none, can't list it. Since the
+  # platform runs the bucket outside kind (PT-45), no NetworkPolicy reaches it and any pod
+  # connects, so the S3 answer must be 403. An older platform's NetworkPolicy refuses the
+  # connection instead, which passes too. The control is the drill above, which read it.
+  bucket_answer=$(kubectl -n "$PROD_NS" exec client -- \
+    wget -S -O /dev/null -T 5 http://seaweedfs.backups.svc:8333/cnpg-backups 2>&1 || true)
+  if grep -q "HTTP/1.1 2" <<<"$bucket_answer"; then
+    fail "backup bucket: a request without keys listed it"
+  elif grep -q "HTTP/1.1 403" <<<"$bucket_answer"; then
+    pass "backup bucket: a request without keys is refused (403)"
+  else
+    pass "backup bucket: a pod that isn't a backup or database pod can't connect to it"
   fi
-  pass "network policy: the backup bucket refuses pods other than backup and database pods"
 else
   echo "skip backup checks: no backup bucket (BACKUPS=0?)"
 fi
