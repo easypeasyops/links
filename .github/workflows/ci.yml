@@ -53,7 +53,7 @@ jobs:
   # below) is required, so the names are free to change.
   check:
     needs: scope
-    uses: easypeasyops/platform/.github/workflows/reusable-python-check.yml@678ffba001fb4defb97ee1862ba74058ec1d3a5a # platform.lock
+    uses: easypeasyops/platform/.github/workflows/reusable-python-check.yml@e0bdd4852e9be52b9ca52e6a90cdb4c3d1f610a1 # platform.lock
     with:
       run: ${{ needs.scope.outputs.full == 'true' }}
       working-directory: apps/shortly # shortly's project (platform plan 3.5)
@@ -63,7 +63,7 @@ jobs:
 
   image:
     needs: scope
-    uses: easypeasyops/platform/.github/workflows/reusable-image.yml@678ffba001fb4defb97ee1862ba74058ec1d3a5a # platform.lock
+    uses: easypeasyops/platform/.github/workflows/reusable-image.yml@e0bdd4852e9be52b9ca52e6a90cdb4c3d1f610a1 # platform.lock
     with:
       run: ${{ needs.scope.outputs.full == 'true' }}
       context: apps/shortly
