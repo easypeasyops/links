@@ -28,8 +28,8 @@
 #   9. network policies are enforced: the metrics port and Postgres refuse other pods
 #  10. the cleanup CronJob deletes links past their grace period, and only those
 #  11. prod's CloudNativePG backups restore: its base backup plus a link written after it
-#      (WAL only), into a scratch Cluster (scripts/restore-drill-cnpg.sh), and only backup and
-#      database pods reach the bucket (skipped if BACKUPS=0)
+#      (WAL only), into a scratch Cluster (scripts/restore-drill-cnpg.sh) (skipped if
+#      BACKUPS=0)
 #  11b. `cluster.sh wake` restarts the CronJob scheduler
 #  12. GitOps: Argo CD takes prod over from this commit, reverts a hand edit, and runs a
 #      canary it started itself without fighting Argo Rollouts over the route's weights
@@ -591,12 +591,9 @@ if kubectl -n "$PROD_NS" get objectstore shortly-db >/dev/null 2>&1; then
     || fail "backup: prod's WAL $segment not archived after 120 s (last: '${archived:-none}')"
   pass "backup: prod's base backup completed, and WAL up to $segment is archived"
   SOURCE="$PROD_NS" EXPECT_CODE=e2ewal1 EXPECT_LINKS="$want_links" "$ROOT/scripts/restore-drill-cnpg.sh"
-  # The bucket is for backup and database pods only: the client pod (neither) is refused. The
-  # control is the drill above, whose Cluster reached it.
-  if kubectl -n "$PROD_NS" exec client -- nc -z -w 3 seaweedfs.backups.svc 8333 2>/dev/null; then
-    fail "network policy: a pod that isn't a backup or database pod reached the backup bucket"
-  fi
-  pass "network policy: the backup bucket refuses pods other than backup and database pods"
+  # No network check on the bucket: it runs outside the cluster (platform PT-45), where no
+  # NetworkPolicy reaches it, so its S3 keys are its only guard (the platform's DESIGN, Known
+  # limitations).
 else
   echo "skip backup checks: no backup bucket (BACKUPS=0?)"
 fi
