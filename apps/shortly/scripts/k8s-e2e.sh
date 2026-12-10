@@ -595,14 +595,18 @@ if kubectl -n "$PROD_NS" get objectstore shortly-db >/dev/null 2>&1; then
   # platform runs the bucket outside kind (PT-45), no NetworkPolicy reaches it and any pod
   # connects, so the S3 answer must be 403. An older platform's NetworkPolicy refuses the
   # connection instead, which passes too. The control is the drill above, which read it.
+  # Any other answer (another status, a name that doesn't resolve) proves neither, so it
+  # fails with what busybox wget said.
   bucket_answer=$(kubectl -n "$PROD_NS" exec client -- \
     wget -S -O /dev/null -T 5 http://seaweedfs.backups.svc:8333/cnpg-backups 2>&1 || true)
   if grep -q "HTTP/1.1 2" <<<"$bucket_answer"; then
     fail "backup bucket: a request without keys listed it"
   elif grep -q "HTTP/1.1 403" <<<"$bucket_answer"; then
     pass "backup bucket: a request without keys is refused (403)"
-  else
+  elif grep -qE "can't connect|timed out" <<<"$bucket_answer"; then
     pass "backup bucket: a pod that isn't a backup or database pod can't connect to it"
+  else
+    fail "backup bucket: neither 403 nor a refused connection: $(tr '\n' ' ' <<<"$bucket_answer" | head -c 300)"
   fi
 else
   echo "skip backup checks: no backup bucket (BACKUPS=0?)"
