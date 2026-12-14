@@ -722,6 +722,8 @@ kubectl -n shortly-prod logs -l app.kubernetes.io/name=shortly --tail=500 | jq -
 
 `ShortlyCleanupNotRunning` (ticket) means the `shortly-cleanup` CronJob hasn't succeeded for over 3 hours, or never has. Nothing user-facing breaks: expired links keep answering 410 Gone. But expired rows pile up, and the longer it stays broken, the bigger the backlog the next runs must work through (at most 100,000 rows per run).
 
+After a laptop sleep the alert stays quiet for about 2h15m (while the platform's `platform:slept_last_3h` is 1), so a cleanup that is really stuck fires about 2.5 hours after the wake.
+
 ```bash
 kubectl -n shortly-prod get cronjob shortly-cleanup               # SUSPEND, LAST SCHEDULE, LAST SUCCESSFUL
 kubectl -n shortly-prod get jobs -l app.kubernetes.io/name=shortly-cleanup

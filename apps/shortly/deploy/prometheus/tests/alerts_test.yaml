@@ -369,6 +369,29 @@ tests:
               description: The shortly-cleanup CronJob has missed at least 3 runs, or has never succeeded. Expired links pile up until it runs again.
               runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#cleanup-job-not-running
 
+  - name: cleanup late after a laptop sleep stays quiet until the sleep signal clears
+    interval: 1m
+    input_series:
+      # Last success at t=0, and the platform says the laptop slept until 4h after it.
+      - series: 'kube_cronjob_status_last_successful_time{namespace="prod",cronjob="shortly-cleanup"}'
+        values: '0x330'
+      - series: 'kube_cronjob_created{namespace="prod",cronjob="shortly-cleanup"}'
+        values: '0x330'
+      - series: 'platform:slept_last_3h'
+        values: '1x240 0x90'
+    alert_rule_test:
+      - eval_time: 3h20m
+        alertname: ShortlyCleanupNotRunning
+        exp_alerts: []
+      - eval_time: 4h20m
+        alertname: ShortlyCleanupNotRunning
+        exp_alerts:
+          - exp_labels: {namespace: prod, severity: ticket}
+            exp_annotations:
+              summary: Expired-link cleanup hasn't succeeded for over 3 hours
+              description: The shortly-cleanup CronJob has missed at least 3 runs, or has never succeeded. Expired links pile up until it runs again.
+              runbook_url: https://github.com/easypeasyops/links/blob/main/apps/shortly/docs/RUNBOOK.md#cleanup-job-not-running
+
   - name: cleanup that never succeeded opens a ticket
     interval: 1m
     input_series:
