@@ -66,6 +66,9 @@ select = [
 strict = true
 warn_unreachable = true
 plugins = ["pydantic.mypy"]
+# 0.67b1 ships py.typed, but BaseInstrumentor.__new__ is unannotated: every
+# PsycopgInstrumentor() is an untyped call under strict.
+untyped_calls_exclude = ["opentelemetry.instrumentation"]
 
 [[tool.mypy.overrides]]
 module = ["docker.*"]          # pulled in by testcontainers; ships no type stubs
