@@ -13,6 +13,7 @@ A URL shortener built as a hands-on DevOps practice project: uv, strict typing, 
 
 | Method | Path       | Result                                                     |
 |--------|------------|------------------------------------------------------------|
+| GET    | `/`        | Web UI: create a link in the browser                       |
 | POST   | `/links`   | `{"url": "...", "ttl_seconds": 3600}` → 201 with `code`, `short_url` · 429 + `Retry-After` over the per-client limit (burst 20, then 60/min) |
 | GET    | `/{code}`  | 307 redirect · 404 unknown · 410 expired (for 7 days; then the cleanup job deletes it and it's 404) |
 | GET    | `/healthz` | Liveness: process is up (no dependencies checked)          |
@@ -83,45 +84,65 @@ rate(code_collisions_total[1h])                                              # c
 
 ## Release
 
-```bash
-# 1. bump `version` in pyproject.toml in a PR, merge it
-# 2. tag the merge commit
-git switch main && git pull
-git tag shortly/vX.Y.Z && git push origin shortly/vX.Y.Z   # e.g. shortly/v0.7.2
-```
+Every step opens or merges a PR; nothing is tagged or deployed by hand.
 
-`.github/workflows/release.yml` (at the repo root) then: checks the tag matches `pyproject.toml`, builds and
-**scans before publishing**, pushes a multi-arch (amd64 + arm64) image to
-`ghcr.io/easypeasyops/links/shortly` with an SBOM and provenance, signs a provenance attestation
-(Sigstore, keyless), and creates a GitHub Release whose notes contain the image **digest**.
+1. **Bump.** In Slack, `/shortly release patch` (or `minor`) in #shortly-deploys; or
+   **Actions → Bump version**; or:
+
+   ```bash
+   gh workflow run bump.yml --repo easypeasyops/links -f app=shortly -f part=patch
+   ```
+
+   `bump.yml` opens the PR `shortly X.Y.Z` (the version in `pyproject.toml` and `uv.lock`),
+   which merges itself once `ci` is green. Apply a migration the new version needs first.
+2. **Tag.** `tag-release.yml` tags the merge commit `shortly/vX.Y.Z`.
+3. **Release.** `release.yml` checks the tag matches `pyproject.toml`, builds and **scans
+   before publishing**, pushes a multi-arch (amd64 + arm64) image to
+   `ghcr.io/easypeasyops/links/shortly` with an SBOM and provenance, signs a provenance
+   attestation (Sigstore, keyless), and creates a GitHub Release whose notes contain the
+   image **digest**. It then opens staging's deploy PR.
 
 ```bash
 gh attestation verify oci://ghcr.io/easypeasyops/links/shortly@sha256:<digest> --owner easypeasyops
 ```
 
-## Deploy (local Kubernetes)
+The `/shortly` command is [deploybot](https://github.com/easypeasyops/hotel_social_posts/tree/main/apps/deploybot);
+`/shortly status` says which release each environment runs. If a step fails, or to tag by
+hand: [RUNBOOK, Cut a release](docs/RUNBOOK.md#cut-a-release).
 
-Requires Docker, [kind](https://kind.sigs.k8s.io), kubectl, and Helm 4.
+## Deploy
+
+Argo CD deploys each environment from `deploy/envs/<env>.yaml` on `main`, within a minute
+of a merge: **a merged PR that changes `image.digest` is the deploy**. The same digest goes
+to staging, then prod (build once, deploy many).
+
+| Step | How |
+| --- | --- |
+| Staging | The release's deploy PR merges itself once `ci` (which verifies the digest's provenance) is green |
+| Prod | `/shortly promote`, **Actions → Promote to prod**, or `gh workflow run promote.yml --repo easypeasyops/links -f app=shortly` opens the PR giving prod staging's digest. Review and merge it yourself. Prod is a canary: 10%, then 50% of traffic, each step judged by Prometheus |
+| Roll back | `/shortly rollback staging` (or `prod`), **Actions → Roll back**, or `rollback.yml`: the PR back to the previous release. Staging's merges itself; prod's waits for review |
+
+Only images built by this repo's `release.yml` from a release tag run in staging and prod:
+CI and `scripts/promote.sh` check the provenance (the platform's `scripts/verify-image.sh`),
+and the cluster's admission policy (Kyverno) refuses anything else, even from a hand-run
+`kubectl`. Namespaces enforce the **restricted** Pod Security Standard. Details:
+[RUNBOOK, Deploy](docs/RUNBOOK.md#deploy) and [Roll back](docs/RUNBOOK.md#roll-back).
+
+### The local cluster
+
+The environments run on a kind cluster built by the platform's `cluster.sh`, from a
+platform checkout beside this repo. Requires Docker, [kind](https://kind.sigs.k8s.io),
+kubectl, and Helm 4.
 
 ```bash
-../../../platform/scripts/cluster.sh up                                          # kind + metrics-server + monitoring + Kyverno + staging/prod + Postgres
-scripts/deploy.sh staging ghcr.io/easypeasyops/links/shortly@sha256:<digest>
-scripts/deploy.sh prod    ghcr.io/easypeasyops/links/shortly@sha256:<digest>   # same digest: build once, deploy many
-helm -n shortly-prod history shortly                                   # what can I roll back to?
-helm -n shortly-prod rollback shortly <revision>
+../../../platform/scripts/cluster.sh up                              # kind, Argo CD, the platform, shortly's environments
+docker build -t shortly:dev . && scripts/deploy.sh staging shortly:dev   # try a local build (kind only)
 ```
 
-`deploy.sh` refuses a digest unless its signed provenance shows it was built by this repo's
-`release.yml` from a release tag (`../../../platform/scripts/verify-image.sh`); tags deploy only to kind.
-The cluster enforces the same rule at admission (Kyverno, `deploy/policies/`), so a
-hand-run `helm` or `kubectl` can't start an unverified shortly image either.
-A failed rollout rolls back automatically (`--rollback-on-failure`); `maxUnavailable: 0`
-keeps old pods serving throughout. Namespaces enforce the **restricted** Pod Security
-Standard. `scripts/k8s-e2e.sh` (run in CI on every PR) deploys, promotes, breaks a release
-on purpose, asserts it rolled back with zero failed requests, loads prod and checks
-that the HorizontalPodAutoscaler adds pods, then checks monitoring and admission end to end.
-
-Local image instead of a release: `docker build -t shortly:dev . && scripts/deploy.sh staging shortly:dev`
+`scripts/k8s-e2e.sh` (run in CI) deploys, promotes, breaks a release on purpose and asserts
+it rolled back with zero failed requests, loads prod and checks that the
+HorizontalPodAutoscaler adds pods, then checks monitoring and admission end to end. More:
+[RUNBOOK, Local cluster operations](docs/RUNBOOK.md#local-cluster-operations).
 
 ## Load testing and capacity
 
