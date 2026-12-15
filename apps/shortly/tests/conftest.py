@@ -80,15 +80,20 @@ def locked_verify_image(tmp_path_factory: pytest.TempPathFactory) -> Path:
         re.M,
     )
     assert lock, "platform.lock names no easypeasyops/platform@<sha>"
-    script = tmp_path_factory.mktemp("platform") / "verify-image.sh"
-    script.write_bytes(
-        subprocess.run(
-            ["gh", "api", "-H", "Accept: application/vnd.github.raw",
-             f"repos/easypeasyops/platform/contents/scripts/verify-image.sh?ref={lock[1]}"],
-            capture_output=True,
-            check=True,
-        ).stdout
-    )  # fmt: skip
+    # The script reads the org from platform.yaml through lib/platform-config.sh (platform
+    # PT-279): fetch the three in the platform's layout.
+    platform = tmp_path_factory.mktemp("platform")
+    for path in ("scripts/verify-image.sh", "scripts/lib/platform-config.sh", "platform.yaml"):
+        (platform / path).parent.mkdir(parents=True, exist_ok=True)
+        (platform / path).write_bytes(
+            subprocess.run(
+                ["gh", "api", "-H", "Accept: application/vnd.github.raw",
+                 f"repos/easypeasyops/platform/contents/{path}?ref={lock[1]}"],
+                capture_output=True,
+                check=True,
+            ).stdout
+        )  # fmt: skip
+    script = platform / "scripts/verify-image.sh"
     script.chmod(0o755)
     return script
 
