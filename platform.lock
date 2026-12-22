@@ -1,4 +1,4 @@
 # The platform commit this repo is built, tested and deployed against (platform plan 3.4):
 # CI's kind e2e checks out easypeasyops/platform here and runs its cluster.sh. Move it in a
 # PR of its own; that PR's e2e is where a new platform proves itself on shortly.
-easypeasyops/platform@d6cfea6f5bd3a6ce50974cb9aabe19da9a9d290f
+easypeasyops/platform@8d70be3129f541079e78c45015dbd43c17aa3d38
