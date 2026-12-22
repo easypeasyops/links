@@ -22,12 +22,12 @@ tests:
       - expr: round(slo:sli_error:ratio_rate5m{slo="redirect-availability"}, 0.0001)
         eval_time: 10m
         exp_samples:
-          - labels: '{slo="redirect-availability"}'
+          - labels: '{namespace="shortly-prod", slo="redirect-availability"}'
             value: 0.05
       - expr: round(slo:error_budget_remaining:ratio{slo="redirect-availability"}, 0.01)
         eval_time: 10m
         exp_samples:
-          - labels: '{slo="redirect-availability"}'
+          - labels: '{namespace="shortly-prod", slo="redirect-availability"}'
             value: -49 # 5% errors is 50x the 0.1% budget: 1 - 50 = -49, deeply overspent
     alert_rule_test:
       - eval_time: 1m # the 2-minute `for` has not elapsed yet
@@ -72,7 +72,7 @@ tests:
       - expr: slo:sli_error:ratio_rate1h{slo="redirect-availability"}
         eval_time: 70m
         exp_samples:
-          - labels: 'slo:sli_error:ratio_rate1h{slo="redirect-availability"}'
+          - labels: 'slo:sli_error:ratio_rate1h{namespace="shortly-prod", slo="redirect-availability"}'
             value: 0
     alert_rule_test:
       - eval_time: 70m
