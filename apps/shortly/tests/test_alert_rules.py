@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROM = ROOT / "deploy/prometheus"
 RULES = PROM / "rules"  # deploy/service/ ships the same text (tests/test_service_values.py)
 RULE_FILES = sorted(RULES.glob("*.yaml"))
-# Metrics that come from outside the app: Prometheus itself and kube-state-metrics.
+# Metrics that come from outside the app: Prometheus, kube-state-metrics and CloudNativePG.
 EXTERNAL = {
     "up",
     "kube_horizontalpodautoscaler_status_current_replicas",
@@ -44,6 +44,9 @@ EXTERNAL = {
     "kube_replicaset_status_ready_replicas",
     "kube_cronjob_status_last_successful_time",
     "kube_cronjob_created",
+    "barman_cloud_cloudnative_pg_io_last_available_backup_timestamp",  # CloudNativePG
+    "cnpg_pg_stat_archiver_last_failed_time",
+    "cnpg_pg_stat_archiver_last_archived_time",
     "ALERTS",
 }
 
