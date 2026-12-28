@@ -767,9 +767,9 @@ Fix: if it is in `deploy/envs/`, revert that change (a PR); Argo CD removes it w
 
 ### Backups not running
 
-Two tickets watch each database's backups (CloudNativePG's Barman Cloud plugin, to `s3://cnpg-backups/<ns>/shortly-db`), from the instances' metrics (the chart's PodMonitor):
-- `ShortlyBackupNotRunning`: the newest base backup is over 2 hours old (they run hourly at :23), or there is none.
-- `ShortlyWalArchivingFailing`: the last attempt to archive WAL failed and none has succeeded since. The point a restore can reach stops moving, and unarchived WAL fills the database's volume.
+The platform's alerts watch each database's backups (CloudNativePG's Barman Cloud plugin, to `s3://cnpg-backups/<ns>/shortly-db`), from the instances' metrics (the chart's PodMonitor). They are warnings in the platform's channel, with the database's namespace in `exported_namespace`; shortly has none of its own. The two to expect here (all of them: the platform's RUNBOOK, [CloudNativePG alerts](https://github.com/easypeasyops/platform/blob/main/docs/RUNBOOK.md#cloudnativepg-alerts)):
+- `DatabaseBackupTooOld`: the newest base backup is over 24 hours old (they run hourly at :23), or there is none. Held back after a laptop sleep.
+- `DatabaseArchivingFailing`: the last attempt to archive WAL failed and none has succeeded since, for 15 minutes. The point a restore can reach stops moving, and unarchived WAL fills the database's volume.
 
 Nothing user-facing breaks yet, but a database loss now loses everything since the last good backup or archived segment.
 
