@@ -53,7 +53,7 @@ jobs:
   # below) is required, so the names are free to change.
   check:
     needs: scope
-    uses: easypeasyops/platform/.github/workflows/reusable-python-check.yml@b1d34fed2b288f3427562ecf8174f4eeabd7e23c # platform.lock
+    uses: easypeasyops/platform/.github/workflows/reusable-python-check.yml@199414065fb1f5bf8a07ea060510085039381174 # platform.lock
     with:
       run: ${{ needs.scope.outputs.full == 'true' }}
       working-directory: apps/shortly # shortly's project (platform plan 3.5)
@@ -63,7 +63,7 @@ jobs:
 
   image:
     needs: scope
-    uses: easypeasyops/platform/.github/workflows/reusable-image.yml@b1d34fed2b288f3427562ecf8174f4eeabd7e23c # platform.lock
+    uses: easypeasyops/platform/.github/workflows/reusable-image.yml@199414065fb1f5bf8a07ea060510085039381174 # platform.lock
     with:
       run: ${{ needs.scope.outputs.full == 'true' }}
       context: apps/shortly
@@ -242,7 +242,7 @@ jobs:
   # skipped on every other PR, which the gate would count as a failure.
   dependency-auto-merge:
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
-    uses: easypeasyops/platform/.github/workflows/reusable-dependency-auto-merge.yml@b1d34fed2b288f3427562ecf8174f4eeabd7e23c # platform.lock
+    uses: easypeasyops/platform/.github/workflows/reusable-dependency-auto-merge.yml@199414065fb1f5bf8a07ea060510085039381174 # platform.lock
     permissions:
       contents: write # merge the PR
       pull-requests: write # turn on its auto-merge, and comment
