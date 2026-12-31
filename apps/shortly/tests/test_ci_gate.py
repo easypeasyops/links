@@ -11,8 +11,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT.parents[1] / ".github/workflows/ci.yml"  # the repo root: shortly is apps/shortly/
-# Jobs that only report others' results.
-REPORTERS = {"gate"}
+# Jobs that check nothing about the code: the gate reports the others' results, and
+# dependency-auto-merge runs on Dependabot's PRs alone (skipped, it would fail the gate).
+REPORTERS = {"gate", "dependency-auto-merge"}
 
 
 def _jobs() -> dict[str, Any]:
