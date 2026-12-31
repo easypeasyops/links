@@ -16,6 +16,9 @@ updates:
     groups:
       # A PR waits if any update in it does, so what merges itself (dev tools, patches) has
       # PRs of its own. An update goes in the first group it matches.
+      opentelemetry: # released together, half of them as betas (0.67b1), which always wait
+        patterns: ["opentelemetry-*"]
+        update-types: [minor, patch]
       python-dev: # the dev group in pyproject.toml
         patterns: [httpx2, hypothesis, mypy, pre-commit, "pytest*", pyyaml, ruff, testcontainers, "types-*"]
         update-types: [minor, patch]
