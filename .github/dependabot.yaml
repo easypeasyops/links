@@ -15,7 +15,8 @@ updates:
       default-days: 7
     groups:
       # A PR waits if any update in it does, so what merges itself (dev tools, patches) has
-      # PRs of its own. An update goes in the first group it matches.
+      # PRs of its own. Other minor updates have no group: while a group's PR is open,
+      # Dependabot opens nothing else for any package the group's patterns match.
       opentelemetry: # released together, half of them as betas (0.67b1), which always wait
         patterns: ["opentelemetry-*"]
         update-types: [minor, patch]
@@ -25,9 +26,6 @@ updates:
       python-patch:
         patterns: ["*"]
         update-types: [patch]
-      python-minor:
-        patterns: ["*"]
-        update-types: [minor]
 
   - package-ecosystem: github-actions # bumps the pinned SHAs (and their # vX comments)
     directory: /
@@ -39,9 +37,6 @@ updates:
       actions-patch:
         patterns: ["*"]
         update-types: [patch]
-      actions-minor:
-        patterns: ["*"]
-        update-types: [minor]
     ignore:
       # The platform's reusable workflows move with platform.lock, in a PR whose kind e2e
       # proves the new platform (DESIGN, "Platform changes arrive in waves"), never alone.
