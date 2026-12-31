@@ -237,6 +237,16 @@ jobs:
           # GitHub serves; the merge commit CI checks out is not fetchable by Argo CD).
           GITOPS_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
 
+  # Turns on auto-merge for Dependabot's low-risk PRs, and comments why the others wait
+  # (platform PT-422). Not in the gate's needs: it checks nothing about the code, and it is
+  # skipped on every other PR, which the gate would count as a failure.
+  dependency-auto-merge:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    uses: easypeasyops/platform/.github/workflows/reusable-dependency-auto-merge.yml@b1d34fed2b288f3427562ecf8174f4eeabd7e23c # platform.lock
+    permissions:
+      contents: write # merge the PR
+      pull-requests: write # turn on its auto-merge, and comment
+
   # The one required status check (ruleset main-rules requires `ci` only). It passes when
   # every job above passed, docs-only skips included, so jobs can be split, renamed or moved
   # into reusable workflows without a ruleset change. Add a new job to `needs` or it isn't

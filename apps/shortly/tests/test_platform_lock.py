@@ -32,7 +32,11 @@ def test_reusable_workflows_are_the_locked_platform() -> None:
         r"uses: easypeasyops/platform/\.github/workflows/([\w.-]+)@(\S+)",
         (REPO / ".github/workflows/ci.yml").read_text(),
     )
-    assert {name for name, _ in uses} == {"reusable-python-check.yml", "reusable-image.yml"}
+    assert {name for name, _ in uses} == {
+        "reusable-python-check.yml",
+        "reusable-image.yml",
+        "reusable-dependency-auto-merge.yml",
+    }
     assert {ref for _, ref in uses} == {lock}
 
 
